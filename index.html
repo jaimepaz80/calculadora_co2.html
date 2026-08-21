@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de CO2 Libre - Acuicultura</title>
+    <style>
+        :root { --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --primary: #0f172a; --border: #cbd5e1; }
+        body { font-family: system-ui, -apple-system, sans-serif; background-color: var(--bg); color: var(--text); padding: 2rem; display: flex; justify-content: center; }
+        .calculator { background: var(--card); padding: 2rem; border-radius: 8px; box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1); width: 100%; max-width: 450px; }
+        h2 { margin-top: 0; font-size: 1.25rem; border-bottom: 2px solid var(--primary); padding-bottom: 0.5rem; }
+        .form-group { margin-bottom: 1rem; }
+        label { display: block; font-size: 0.875rem; font-weight: 600; margin-bottom: 0.25rem; }
+        input { width: 100%; padding: 0.5rem; border: 1px solid var(--border); border-radius: 4px; box-sizing: border-box; font-family: monospace; }
+        .section-title { margin-top: 1.5rem; font-size: 1rem; color: #475569; font-weight: bold; }
+        button { width: 100%; padding: 0.75rem; background-color: var(--primary); color: white; border: none; border-radius: 4px; font-weight: 600; cursor: pointer; margin-top: 1rem; }
+        button:hover { background-color: #334155; }
+        .results { margin-top: 1.5rem; padding: 1rem; border-radius: 4px; background: #f1f5f9; display: none; }
+        .status { padding: 0.5rem; margin-top: 0.5rem; border-radius: 4px; font-weight: bold; font-size: 0.875rem; }
+        .ok { background-color: #dcfce7; color: #166534; }
+        .danger { background-color: #fee2e2; color: #991b1b; }
+        .data-val { font-size: 1.5rem; font-weight: 700; color: var(--primary); text-align: center; margin: 1rem 0; }
+    </style>
+</head>
+<body>
+
+    <div class="calculator">
+        <h2>Cálculo de CO₂ Disuelto (Ajuste por Salinidad)</h2>
+        
+        <div class="form-group">
+            <label>pH del Agua</label>
+            <input type="number" id="ph" step="0.01" placeholder="Ej: 7.2">
+        </div>
+        <div class="form-group">
+            <label>Alcalinidad Total (ppm CaCO₃)</label>
+            <input type="number" id="alcalinidad" step="1" placeholder="Ej: 120">
+        </div>
+        <div class="form-group">
+            <label>Temperatura (°C)</label>
+            <input type="number" id="temp" step="0.1" placeholder="Ej: 28.5">
+        </div>
+        <div class="form-group">
+            <label>Salinidad (ppt o g/L)</label>
+            <input type="number" id="salinidad" step="0.1" placeholder="Ej: 5.0 (0 para agua dulce)">
+        </div>
+
+        <div class="section-title">Límites de Tolerancia (Según Protocolo)</div>
+        <div class="form-group">
+            <label>Límite Óptimo Alevines (ppm)</label>
+            <input type="number" id="lim_alevines" step="0.1" placeholder="Límite configurado por la granja">
+        </div>
+        <div class="form-group">
+            <label>Límite Máximo Engorde (ppm)</label>
+            <input type="number" id="lim_engorde" step="0.1" placeholder="Límite configurado por la granja">
+        </div>
+
+        <button onclick="calcularCO2()">Ejecutar Cálculo</button>
+
+        <div class="results" id="resultados">
+            <label>Concentración de CO₂ Libre:</label>
+            <div class="data-val"><span id="out_co2">0</span> ppm</div>
+            
+            <div class="status" id="status_alevines"></div>
+            <div class="status" id="status_engorde"></div>
+        </div>
+    </div>
+
+    <script>
+        function calcularCO2() {
+            // 1. Extraer los valores de la interfaz
+            const ph = parseFloat(document.getElementById('ph').value);
+            const alc = parseFloat(document.getElementById('alcalinidad').value);
+            const temp = parseFloat(document.getElementById('temp').value);
+            const salinidad = parseFloat(document.getElementById('salinidad').value);
+            const limAlevines = parseFloat(document.getElementById('lim_alevines').value);
+            const limEngorde = parseFloat(document.getElementById('lim_engorde').value);
+
+            // 2. Control de ejecución estricto (No alucinar datos faltantes)
+            if (isNaN(ph) || isNaN(alc) || isNaN(temp) || isNaN(salinidad) || isNaN(limAlevines) || isNaN(limEngorde)) {
+                alert("Error en la auditoría: Faltan datos (incluyendo la salinidad). Debes ingresar todos los parámetros técnicos y cotas de tolerancia.");
+                return;
+            }
+
+            // 3. Ecuación termodinámica (Equilibrio ácido-base)
+            const tk = temp + 273.15;
+            
+            // Constante de disociación para agua dulce
+            const pk1_fw = (3404.71 / tk) + (0.032786 * tk) - 14.8435;
+            
+            // Corrección empírica por fuerza iónica (Salinidad en ppt) 
+            const correccion_sal = 0.11 * Math.sqrt(salinidad) - 0.002 * salinidad;
+            const pk1 = pk1_fw - correccion_sal;
+
+            // 4. Factor estequiométrico y cálculo
+            const co2 = 0.88 * alc * Math.pow(10, (pk1 - ph));
+            const co2_ppm = co2.toFixed(2);
+
+            // 5. Inyección de métricas
+            document.getElementById('resultados').style.display = 'block';
+            document.getElementById('out_co2').innerText = co2_ppm;
+
+            // 6. Motor de evaluación estricta (Alevines)
+            const evalAlevines = document.getElementById('status_alevines');
+            if (co2 <= limAlevines) {
+                evalAlevines.className = 'status ok';
+                evalAlevines.innerText = `Alevines: EN RANGO (≤ ${limAlevines} ppm)`;
+            } else {
+                evalAlevines.className = 'status danger';
+                evalAlevines.innerText = `Alevines: TÓXICO (> ${limAlevines} ppm)`;
+            }
+
+            // 7. Motor de evaluación estricta (Engorde)
+            const evalEngorde = document.getElementById('status_engorde');
+            if (co2 <= limEngorde) {
+                evalEngorde.className = 'status ok';
+                evalEngorde.innerText = `Engorde: EN RANGO (≤ ${limEngorde} ppm)`;
+            } else {
+                evalEngorde.className = 'status danger';
+                evalEngorde.innerText = `Engorde: TÓXICO (> ${limEngorde} ppm)`;
+            }
+        }
+    </script>
+</body>
+</html>
